@@ -1,0 +1,12 @@
+const str={type:'STRING'}, arr=(items,minItems,maxItems)=>({type:'ARRAY',items,minItems,maxItems}), obj=properties=>({type:'OBJECT',properties,required:Object.keys(properties)});
+export const schema=count=>obj({title:str,source:str,figures:arr(obj({page:{type:'INTEGER'},label:str,box:arr({type:'NUMBER'},4,4)}),1,3),questions:arr(obj({stem:str,options:arr(str,5,5),key:str,explanations:arr(str,5,5)}),count,count)});
+const text=x=>typeof x==='string'&&x.trim().length>0;
+function check(ok,msg){if(!ok)throw Error(msg)}
+export function normalize(raw,count){let x;try{x=JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''))}catch{throw Error('JSON 無法解析')}
+check(x&&typeof x==='object'&&!Array.isArray(x),'根資料不是物件');
+if(x.source&&typeof x.source==='object'&&!Array.isArray(x.source)){x.source=Object.entries(x.source).filter(([,v])=>typeof v==='string'||typeof v==='number').map(([k,v])=>`${k}: ${v}`).join('；')}
+check(text(x.title),'title 缺失');check(text(x.source),'source 缺失或不是字串');check(Array.isArray(x.questions)&&x.questions.length===count,`questions 題數須為 ${count}`);
+for(const [i,q] of x.questions.entries()){const p=`第 ${i+1} 題`;check(q&&text(q.stem),p+' stem 缺失');for(const field of ['options','explanations']){const v=q[field];if(v&&typeof v==='object'&&!Array.isArray(v)&&['A','B','C','D','E'].every(k=>text(v[k])))q[field]=['A','B','C','D','E'].map(k=>v[k]);check(Array.isArray(q[field])&&q[field].length===5&&q[field].every(text),p+' '+field+' 須有五個非空字串')}
+let k=Array.isArray(q.key)&&q.key.every(v=>typeof v==='string')?q.key.join(','):q.key;check(typeof k==='string'&&/^[A-E\s,，、;；]+$/i.test(k),p+' key 不是 A–E 答案');q.key=[...new Set(k.toUpperCase().match(/[A-E]/g)||[])].sort().join('');check(q.key.length>0,p+' key 為空')}
+check(Array.isArray(x.figures)&&x.figures.length>=1&&x.figures.length<=3,'figures 須有 1–3 張圖');for(const [i,f] of x.figures.entries()){const p=`圖 ${i+1}`;check(f&&typeof f==='object',p+' 不是物件');if(typeof f.page==='string'&&/^\d+$/.test(f.page))f.page=Number(f.page);check(Number.isInteger(f.page)&&f.page>0,p+' page 須為正整數');check(text(f.label),p+' label 缺失');if(f.box&&typeof f.box==='object'&&!Array.isArray(f.box)&&['left','top','right','bottom'].every(k=>typeof f.box[k]==='number'))f.box=['left','top','right','bottom'].map(k=>f.box[k]);check(Array.isArray(f.box)&&f.box.length===4&&f.box.every(n=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=1)&&f.box[0]<f.box[2]&&f.box[1]<f.box[3],p+' box 須為 0–1 的 [左,上,右,下] 有效座標')}
+return x}

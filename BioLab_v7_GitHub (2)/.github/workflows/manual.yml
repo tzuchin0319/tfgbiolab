@@ -1,0 +1,63 @@
+name: 手動匯入草稿
+on:
+  workflow_dispatch:
+    inputs:
+      paper:
+        description: '試題 PDF 路徑，例如 papers/questions.pdf'
+        type: string
+        required: true
+      answers:
+        description: '詳解 PDF 路徑，例如 papers/answers.pdf'
+        type: string
+        required: true
+      name:
+        description: '試卷名稱'
+        type: string
+        required: true
+      category:
+        description: '試卷分類'
+        type: choice
+        options: ['theory', 'figures']
+        default: 'figures'
+      keys:
+        description: '答案，逗號分隔，例如 AC,BCD'
+        type: string
+        required: true
+      time:
+        description: '時間（分鐘）'
+        type: string
+        default: '60'
+      license:
+        description: '確認可公開重製'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  manual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Import exam
+        env:
+          LICENSE: ${{ inputs.license }}
+          PAPER_PATH: ${{ inputs.paper }}
+          ANSWER_PATH: ${{ inputs.answers }}
+          EXAM_NAME: ${{ inputs.name }}
+          CATEGORY: ${{ inputs.category }}
+          KEYS: ${{ inputs.keys }}
+          EXAM_TIME: ${{ inputs.time }}
+        run: |
+          test "$LICENSE" = true
+          pip install PyMuPDF==1.26.7
+          python scripts/render.py manual
+      - uses: actions/upload-artifact@v4
+        with:
+          name: biolab-draft
+          path: draft/
+          retention-days: 7
+          if-no-files-found: error

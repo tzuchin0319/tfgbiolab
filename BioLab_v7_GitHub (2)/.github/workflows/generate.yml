@@ -1,0 +1,56 @@
+name: AI 命題草稿
+on:
+  workflow_dispatch:
+    inputs:
+      paper:
+        description: '論文路徑，例如 papers/article.pdf（須確認公開重製授權）'
+        required: true
+        type: string
+      count:
+        description: '題數'
+        type: choice
+        options: ['1', '2']
+        default: '1'
+      license:
+        description: '確認論文及圖表可公開重製'
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check license
+        env:
+          LICENSE: ${{ inputs.license }}
+        run: test "$LICENSE" = true
+      - name: Generate questions
+        env:
+          PAPER_PATH: ${{ inputs.paper }}
+          COUNT: ${{ inputs.count }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          GEMINI_FALLBACK_MODELS: ${{ vars.GEMINI_FALLBACK_MODELS }}
+        run: node scripts/generate.mjs
+      - name: Render draft PDFs
+        env:
+          PAPER_PATH: ${{ inputs.paper }}
+        run: |
+          pip install PyMuPDF==1.26.7
+          python scripts/render.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: biolab-draft
+          path: draft/
+          retention-days: 7
+          if-no-files-found: error

@@ -1,0 +1,67 @@
+name: 部署網站／發布已審核試卷
+on:
+  push:
+    branches: [main]
+    paths: ['public/**', '.github/workflows/pages.yml', 'scripts/publish.py']
+  workflow_dispatch:
+    inputs:
+      draft_run:
+        description: '已審核草稿的 Actions Run ID；留空只部署網站'
+        type: string
+        required: false
+      approved:
+        description: '確認已檢查題目、詳解及授權，可以公開發布'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: biolab-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Publish reviewed draft
+        if: github.event_name == 'workflow_dispatch' && inputs.draft_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT_RUN: ${{ inputs.draft_run }}
+          APPROVED: ${{ inputs.approved }}
+        run: |
+          test "$APPROVED" = true
+          [[ "$DRAFT_RUN" =~ ^[0-9]+$ ]]
+          gh run view "$DRAFT_RUN" --json workflowName,conclusion,headBranch | python -c 'import json,sys; x=json.load(sys.stdin); assert x["workflowName"] in ("AI 命題草稿","手動匯入草稿") and x["conclusion"]=="success" and x["headBranch"]=="main"'
+          gh run download "$DRAFT_RUN" -n biolab-draft -D draft
+          python scripts/publish.py
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add public/config.json public/assets/
+          if ! git diff --cached --quiet; then git commit -m "Publish reviewed BioLab exam $DRAFT_RUN"; git push origin HEAD:main; fi
+      - name: Set repository link
+        run: |
+          python -c 'import json,os; from pathlib import Path; Path("public/github-config.js").write_text("window.BIOLAB_REPO="+json.dumps(os.environ["GITHUB_REPOSITORY"])+";\n")'
+          touch public/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
